@@ -1,0 +1,9 @@
+build/
+NativeInstall/target/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+/iPadn/Resources/SAPRuntime/
+/vendor/SAPRuntime/*.b64
+/.runtime-cache/
