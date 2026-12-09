@@ -1,0 +1,81 @@
+name: Build IPA
+
+# 不用自己的 Mac 也能编译：把代码推到自己的 GitHub 仓库，
+# GitHub 的云端 Mac 会自动编出未签名 IPA，
+# 下载后在手机上用全能签导入、用买的证书重签即可安装。
+#
+# iPadn 是真实 .xcodeproj（iPadn-iOS/iPadn.xcodeproj），不用 XcodeGen；
+# 编译直接调仓库自带的 iPadn-iOS/scripts/build_unsigned_ipa.sh，
+# 它会先组装运行环境（Go 写的 Mac PKG 桥、Rust 写的原生安装库，
+# 缺了只警告不失败），再用 xcodebuild 编出 iPadn.app 打成 IPA。
+# 上游默认跑 xcode-27  runner；这里用 macos-latest 并优先选最新 Xcode，
+# 如果因 SDK 版本编不过，再把 runs-on 改成 xcode-27。
+#
+# 本工作流只出未签名 IPA，不配任何签名 Secrets：
+# 全能签重签是现有流程，够用。仓库里不放任何证书。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: iPadn-iOS
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls /Applications/ | grep -i xcode || true
+          if [ -d /Applications/Xcode_16.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.2.app
+          elif [ -d /Applications/Xcode_16.1.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.1.app
+          elif [ -d /Applications/Xcode_16.0.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.0.app
+          elif [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          fi
+          xcodebuild -version
+
+      - name: Set up Go for the Mac PKG bridge
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+
+      - name: Set up Rust for the native installation library
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios
+          cargo --version
+
+      # 注意：通过网页上传的文件没有可执行权限，所以这里用 bash
+      # 显式运行脚本，而不是 ./scripts/build_unsigned_ipa.sh。
+      # 另外 sap.wasm 有 49.8 MB，超过 GitHub 网页上传单文件 25 MB 限制，
+      # 所以仓库里只放了 3 个 16 MB 分片 sap.wasm.part-*，这里先拼回原文件再编。
+      - name: Reassemble sap.wasm
+        run: |
+          cat vendor/SAPRuntime/files/sap.wasm.part-* > vendor/SAPRuntime/files/sap.wasm
+          ls -lh vendor/SAPRuntime/files/sap.wasm
+
+      - name: Build unsigned IPA
+        run: bash scripts/build_unsigned_ipa.sh
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPadn-IPA
+          path: iPadn-iOS/build/iPadn-unsigned.ipa
+          retention-days: 7
+          if-no-files-found: error
