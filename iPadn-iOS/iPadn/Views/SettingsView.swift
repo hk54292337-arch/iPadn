@@ -70,6 +70,80 @@ struct SettingsView: View {
             else if icons.selected == choice { Image(systemName: "checkmark").foregroundStyle(.primary) }
         }.frame(minHeight: 54).contentShape(Rectangle())
     }
+    private func iconChoiceButton(choice: AppIconService.Choice) -> some View {
+        Button {
+            Task {
+                do { try await icons.select(choice) }
+                catch { iconIssue = error.localizedDescription }
+            }
+        } label: {
+            iconChoiceLabel(choice: choice)
+        }
+        .buttonStyle(.plain)
+        .disabled(icons.changing || !icons.supported)
+        .accessibilityIdentifier("settings.icon." + choice.rawValue)
+        .accessibilityAddTraits(icons.selected == choice ? .isSelected : [])
+        .accessibilityRemoveTraits(icons.selected == choice ? [] : .isSelected)
+        .accessibilityValue(icons.selected == choice ? "已选中" : "未选中")
+    }
+    private var searchAppearanceSection: some View {
+        Section {
+            NavigationLink(value: AccountRoute.searchRegions) {
+                HStack {
+                    Text("商店地区")
+                    Spacer()
+                    Text("\(store.settings.searchRegions.count) 个地区")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("settings.search-regions")
+            Picker("搜索结果数量", selection: $store.settings.searchLimit) {
+                ForEach([10, 30, 50, 100, 200], id: \.self) { Text("\($0)").tag($0) }
+            }
+            Toggle("在搜索页显示「发现」", isOn: $store.settings.showDiscover.animation())
+                .accessibilityIdentifier("settings.show-discover")
+            Toggle("显示应用预览图", isOn: $store.settings.showAppScreenshots.animation())
+                .accessibilityIdentifier("settings.show-screenshots")
+            Toggle("显示应用评论", isOn: $store.settings.showAppReviews.animation())
+                .accessibilityIdentifier("settings.show-reviews")
+            Toggle("显示历史版本图标", isOn: $store.settings.showHistoryIcons)
+                .accessibilityIdentifier("settings.history-icons")
+            Picker("外观", selection: $store.settings.appearance) {
+                Text("跟随系统").tag("system"); Text("浅色").tag("light"); Text("深色").tag("dark")
+            }
+        } header: { Text("搜索与外观") } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("关闭后，应用详情页将隐藏预览图或评论区块并停止请求对应额外资源，应用基本信息与开发者信息不受影响。")
+                Text("关闭「显示历史版本图标」可跳过读取历史版本图标以节省流量和加载时间；已缓存的图标文件仍会保留。")
+            }
+        }
+    }
+    private var iconSection: some View {
+        Section {
+            ForEach(AppIconService.Choice.allCases) { choice in
+                iconChoiceButton(choice: choice)
+            }
+            Picker("图标主题", selection: Binding(get: { icons.theme }, set: { theme in
+                Task {
+                    do { try await icons.select(theme: theme) }
+                    catch { iconIssue = error.localizedDescription }
+                }
+            })) {
+                ForEach(AppIconService.Theme.allCases) { Text($0.title).tag($0) }
+            }
+            .disabled(icons.changing || !icons.supported)
+            .accessibilityIdentifier("settings.icon.theme")
+        } header: { Text("应用图标") } footer: {
+            if let status = icons.statusHint {
+                Text(status)
+                    .accessibilityIdentifier("settings.icon.status")
+            } else if !icons.supported {
+                Text("当前设备不支持更换图标。")
+            } else {
+                Text("默认使用深色图标。「跟随系统」会随主屏幕的浅色、深色和着色外观切换（iOS 18 及更新版本），也可以固定使用浅色图标。")
+            }
+        }
+    }
     private func pageLink(_ page: Page, _ symbol: String, _ identifier: String) -> some View {
         NavigationLink(value: AccountRoute.settings(page)) { Label(page.title, systemImage: symbol) }
             .accessibilityIdentifier(identifier)
@@ -174,71 +248,8 @@ struct SettingsView: View {
             }
             }
             if page == .appearance {
-            Section {
-                NavigationLink(value: AccountRoute.searchRegions) {
-                    HStack {
-                        Text("商店地区")
-                        Spacer()
-                        Text("\(store.settings.searchRegions.count) 个地区")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("settings.search-regions")
-                Picker("搜索结果数量", selection: $store.settings.searchLimit) {
-                    ForEach([10, 30, 50, 100, 200], id: \.self) { Text("\($0)").tag($0) }
-                }
-                Toggle("在搜索页显示「发现」", isOn: $store.settings.showDiscover.animation())
-                    .accessibilityIdentifier("settings.show-discover")
-                Toggle("显示应用预览图", isOn: $store.settings.showAppScreenshots.animation())
-                    .accessibilityIdentifier("settings.show-screenshots")
-                Toggle("显示应用评论", isOn: $store.settings.showAppReviews.animation())
-                    .accessibilityIdentifier("settings.show-reviews")
-                Toggle("显示历史版本图标", isOn: $store.settings.showHistoryIcons)
-                    .accessibilityIdentifier("settings.history-icons")
-                Picker("外观", selection: $store.settings.appearance) {
-                    Text("跟随系统").tag("system"); Text("浅色").tag("light"); Text("深色").tag("dark")
-                }
-            } header: { Text("搜索与外观") } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("关闭后，应用详情页将隐藏预览图或评论区块并停止请求对应额外资源，应用基本信息与开发者信息不受影响。")
-                    Text("关闭「显示历史版本图标」可跳过读取历史版本图标以节省流量和加载时间；已缓存的图标文件仍会保留。")
-                }
-            }
-            Section {
-                ForEach(AppIconService.Choice.allCases) { choice in
-                    Button {
-                        Task {
-                            do { try await icons.select(choice) }
-                            catch { iconIssue = error.localizedDescription }
-                        }
-                    } label: {
-                        iconChoiceLabel(choice: choice)
-                    }.buttonStyle(.plain).disabled(icons.changing || !icons.supported)
-                        .accessibilityIdentifier("settings.icon." + choice.rawValue)
-                        .accessibilityAddTraits(icons.selected == choice ? .isSelected : [])
-                        .accessibilityRemoveTraits(icons.selected == choice ? [] : .isSelected)
-                        .accessibilityValue(icons.selected == choice ? "已选中" : "未选中")
-                }
-                Picker("图标主题", selection: Binding(get: { icons.theme }, set: { theme in
-                    Task {
-                        do { try await icons.select(theme: theme) }
-                        catch { iconIssue = error.localizedDescription }
-                    }
-                })) {
-                    ForEach(AppIconService.Theme.allCases) { Text($0.title).tag($0) }
-                }
-                .disabled(icons.changing || !icons.supported)
-                .accessibilityIdentifier("settings.icon.theme")
-            } header: { Text("应用图标") } footer: {
-                if let status = icons.statusHint {
-                    Text(status)
-                        .accessibilityIdentifier("settings.icon.status")
-                } else if !icons.supported {
-                    Text("当前设备不支持更换图标。")
-                } else {
-                    Text("默认使用深色图标。「跟随系统」会随主屏幕的浅色、深色和着色外观切换（iOS 18 及更新版本），也可以固定使用浅色图标。")
-                }
-            }
+            searchAppearanceSection
+            iconSection
             TranslationSettingsSections()
             }
             if page == .sources {
