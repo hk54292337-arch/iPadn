@@ -54,6 +54,22 @@ struct SettingsView: View {
         case .automatic: return UIScreen.main.traitCollection.userInterfaceStyle == .dark ? .dark : .light
         }
     }
+    private func iconChoiceLabel(choice: AppIconService.Choice) -> some View {
+        HStack(spacing: 14) {
+            // The preview shows the chosen theme (or the current one when following the system).
+            Image(choice.preview).resizable().scaledToFit().frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 11)).accessibilityHidden(true)
+                .environment(\.colorScheme, iconScheme)
+            Text(choice.title).foregroundStyle(.primary)
+            Spacer()
+            if icons.changing && choice != icons.selected { ProgressView() }
+            else if icons.awaitingSystem?.style == choice {
+                Image(systemName: "clock").foregroundStyle(.secondary)
+                    .accessibilityLabel("等待系统同步")
+            }
+            else if icons.selected == choice { Image(systemName: "checkmark").foregroundStyle(.primary) }
+        }.frame(minHeight: 54).contentShape(Rectangle())
+    }
     private func pageLink(_ page: Page, _ symbol: String, _ identifier: String) -> some View {
         NavigationLink(value: AccountRoute.settings(page)) { Label(page.title, systemImage: symbol) }
             .accessibilityIdentifier(identifier)
@@ -196,20 +212,7 @@ struct SettingsView: View {
                             catch { iconIssue = error.localizedDescription }
                         }
                     } label: {
-                        HStack(spacing: 14) {
-                            // The preview shows the chosen theme (or the current one when following the system).
-                            Image(choice.preview).resizable().scaledToFit().frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 11)).accessibilityHidden(true)
-                                .environment(\.colorScheme, iconScheme)
-                            Text(choice.title).foregroundStyle(.primary)
-                            Spacer()
-                            if icons.changing && choice != icons.selected { ProgressView() }
-                            else if icons.awaitingSystem?.style == choice {
-                                Image(systemName: "clock").foregroundStyle(.secondary)
-                                    .accessibilityLabel("等待系统同步")
-                            }
-                            else if icons.selected == choice { Image(systemName: "checkmark").foregroundStyle(.primary) }
-                        }.frame(minHeight: 54).contentShape(Rectangle())
+                        iconChoiceLabel(choice: choice)
                     }.buttonStyle(.plain).disabled(icons.changing || !icons.supported)
                         .accessibilityIdentifier("settings.icon." + choice.rawValue)
                         .accessibilityAddTraits(icons.selected == choice ? .isSelected : [])
