@@ -144,6 +144,28 @@ struct SettingsView: View {
             }
         }
     }
+    private func versionSourceRow(source: Binding<VersionSource>) -> some View {
+        Section {
+            NavigationLink(value: AccountRoute.versionSource(source.wrappedValue.id)) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(source.wrappedValue.name).foregroundStyle(.primary)
+                        Text(source.wrappedValue.urlTemplate).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        if let check = sourceChecks[source.wrappedValue.id] { SourceCheckLabel(state: check) }
+                    }
+                    Spacer()
+                    Text(source.wrappedValue.enabled ? "已启用" : "已停用").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("settings.source." + source.wrappedValue.name)
+            .revealDelete(id: "source." + source.wrappedValue.id.uuidString, title: "移除", fills: true) {
+                let id = source.wrappedValue.id
+                withAnimation { store.settings.versionSources.removeAll { $0.id == id } }
+            }
+        } header: {
+            if source.wrappedValue.id == store.settings.versionSources.first?.id { Text("历史版本来源") }
+        }
+    }
     private func pageLink(_ page: Page, _ symbol: String, _ identifier: String) -> some View {
         NavigationLink(value: AccountRoute.settings(page)) { Label(page.title, systemImage: symbol) }
             .accessibilityIdentifier(identifier)
@@ -254,24 +276,7 @@ struct SettingsView: View {
             }
             if page == .sources {
             ForEach($store.settings.versionSources) { $source in
-                Section {
-                    NavigationLink(value: AccountRoute.versionSource(source.id)) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(source.name).foregroundStyle(.primary)
-                                Text(source.urlTemplate).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                if let check = sourceChecks[source.id] { SourceCheckLabel(state: check) }
-                            }
-                            Spacer()
-                            Text(source.enabled ? "已启用" : "已停用").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityIdentifier("settings.source." + source.name)
-                    .revealDelete(id: "source." + source.id.uuidString, title: "移除", fills: true) {
-                        let id = source.id
-                        withAnimation { store.settings.versionSources.removeAll { $0.id == id } }
-                    }
-                } header: { if source.id == store.settings.versionSources.first?.id { Text("历史版本来源") } }
+                versionSourceRow(source: $source)
             }
             Section {
                 Button { checkSources() } label: {
