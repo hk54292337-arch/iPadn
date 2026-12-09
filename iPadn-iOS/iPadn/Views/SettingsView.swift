@@ -166,6 +166,89 @@ struct SettingsView: View {
             if source.wrappedValue.id == store.settings.versionSources.first?.id { Text("历史版本来源") }
         }
     }
+    private var maintenanceSections: some View {
+        Group {
+            Section {
+                Button {
+                    UX.feedback()
+                    if store.settings.appLock && AppLock.method != .unavailable {
+                        Task {
+                            guard await AppLock.shared.authenticate(reason: AppText.text("导出备份")) else { return }
+                            exportingBackupSheet = true
+                        }
+                    } else {
+                        exportingBackupSheet = true
+                    }
+                } label: {
+                    Label("导出备份", systemImage: "square.and.arrow.up")
+                }
+                .accessibilityIdentifier("settings.export-backup")
+                Button {
+                    importingBackup = true
+                } label: {
+                    Label("导入备份", systemImage: "square.and.arrow.down")
+                }
+                .accessibilityIdentifier("settings.import-backup")
+            } header: { Text("备份") } footer: {
+                Text("导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。")
+            }
+            Section("维护") {
+                NavigationLink(value: AccountRoute.storage) { Label("存储空间", systemImage: "internaldrive") }
+                    .accessibilityIdentifier("settings.storage")
+                Button("清除历史版本缓存") { clearCache = true }
+                    .actionConfirmation(isPresented: $clearCache, title: "清除历史版本缓存？", confirmTitle: "清除缓存") {
+                        Task { do { try await store.clearVersionCaches(); store.infoMessage = AppText.text("已清除缓存") } catch { store.errorMessage = error.localizedDescription } }
+                    }
+                Button("导出诊断信息") {
+                    do { share = SharedFile(url: try store.exportDiagnostics()) } catch { store.errorMessage = error.localizedDescription }
+                }
+                Button("复制诊断信息") { store.copyDiagnostics(); UX.feedback() }
+                    .accessibilityIdentifier("settings.copy-diagnostics")
+                Button("恢复默认设置", role: .destructive) { resetSettings = true }
+            }
+        }
+    }
+    private var licenseSection: some View {
+        Section("卡密授权") {
+            HStack {
+                Text("当前套餐")
+                Spacer()
+                Text(license.plan ?? "未激活")
+                    .foregroundStyle(.secondary)
+            }
+            if let expiresText = license.expiresText {
+                HStack {
+                    Text("到期时间")
+                    Spacer()
+                    Text(expiresText)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Text("剩余时长")
+                Spacer()
+                Text(license.remainingText)
+                    .foregroundStyle(license.isExpiringSoon ? .orange : .secondary)
+            }
+            if license.isExpiringSoon {
+                Text("卡密即将到期，请及时续费。")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+            Button {
+                showPurchase = true
+            } label: {
+                Label("购卡点我", systemImage: "cart")
+            }
+            .accessibilityIdentifier("settings.license.purchase")
+            Button("退出登录 / 换卡密", role: .destructive) {
+                license.signOut()
+            }
+            .accessibilityIdentifier("settings.license.sign-out")
+        } footer: {
+            Text("没有有效卡密无法使用，换设备需要重新激活。")
+        }
+    }
     private func pageLink(_ page: Page, _ symbol: String, _ identifier: String) -> some View {
         NavigationLink(value: AccountRoute.settings(page)) { Label(page.title, systemImage: symbol) }
             .accessibilityIdentifier(identifier)
@@ -316,85 +399,10 @@ struct SettingsView: View {
             }
             }
             if page == .maintenance {
-            Section {
-                Button {
-                    UX.feedback()
-                    if store.settings.appLock && AppLock.method != .unavailable {
-                        Task {
-                            guard await AppLock.shared.authenticate(reason: AppText.text("导出备份")) else { return }
-                            exportingBackupSheet = true
-                        }
-                    } else {
-                        exportingBackupSheet = true
-                    }
-                } label: {
-                    Label("导出备份", systemImage: "square.and.arrow.up")
-                }
-                .accessibilityIdentifier("settings.export-backup")
-                Button {
-                    importingBackup = true
-                } label: {
-                    Label("导入备份", systemImage: "square.and.arrow.down")
-                }
-                .accessibilityIdentifier("settings.import-backup")
-            } header: { Text("备份") } footer: {
-                Text("导出或恢复应用设置、版本来源、关注与应用记录、最近搜索，以及全部 Apple 账号资料、Cookie、登录令牌、密码与设备凭证。导出时可设置密码加密或直接明文导出，不包含已下载的安装包。")
-            }
-            Section("维护") {
-                NavigationLink(value: AccountRoute.storage) { Label("存储空间", systemImage: "internaldrive") }
-                    .accessibilityIdentifier("settings.storage")
-                Button("清除历史版本缓存") { clearCache = true }
-                    .actionConfirmation(isPresented: $clearCache, title: "清除历史版本缓存？", confirmTitle: "清除缓存") {
-                        Task { do { try await store.clearVersionCaches(); store.infoMessage = AppText.text("已清除缓存") } catch { store.errorMessage = error.localizedDescription } }
-                    }
-                Button("导出诊断信息") {
-                    do { share = SharedFile(url: try store.exportDiagnostics()) } catch { store.errorMessage = error.localizedDescription }
-                }
-                Button("复制诊断信息") { store.copyDiagnostics(); UX.feedback() }
-                    .accessibilityIdentifier("settings.copy-diagnostics")
-                Button("恢复默认设置", role: .destructive) { resetSettings = true }
-            }
+            maintenanceSections
             }
             if page == .root {
-            Section("卡密授权") {
-                HStack {
-                    Text("当前套餐")
-                    Spacer()
-                    Text(license.plan ?? "未激活")
-                        .foregroundStyle(.secondary)
-                }
-                if let expiresText = license.expiresText {
-                    HStack {
-                        Text("到期时间")
-                        Spacer()
-                        Text(expiresText)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                HStack {
-                    Text("剩余时长")
-                    Spacer()
-                    Text(license.remainingText)
-                        .foregroundStyle(license.isExpiringSoon ? .orange : .secondary)
-                }
-                if license.isExpiringSoon {
-                    Text("卡密即将到期，请及时续费。")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
-                Button {
-                    showPurchase = true
-                } label: {
-                    Label("购卡点我", systemImage: "cart")
-                }
-                .accessibilityIdentifier("settings.license.purchase")
-                Button("退出登录 / 换卡密", role: .destructive) {
-                    license.signOut()
-                }
-                .accessibilityIdentifier("settings.license.sign-out")
-            } footer: {
-                Text("没有有效卡密无法使用，换设备需要重新激活。")
-            }
+            licenseSection
             }
         }
         .compatibleOnChange(of: store.settings.directTranslation) { on in
