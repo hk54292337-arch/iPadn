@@ -209,7 +209,7 @@ struct SettingsView: View {
         }
     }
     private var licenseSection: some View {
-        Section("卡密授权") {
+        Section {
             HStack {
                 Text("当前套餐")
                 Spacer()
@@ -245,6 +245,8 @@ struct SettingsView: View {
                 license.signOut()
             }
             .accessibilityIdentifier("settings.license.sign-out")
+        } header: {
+            Text("卡密授权")
         } footer: {
             Text("没有有效卡密无法使用，换设备需要重新激活。")
         }
